@@ -5,3 +5,5 @@ outputs/
 results/*_stdout.txt
 ~$*.docx
 /*.pdf
+.claude/
+run_all_log.txt

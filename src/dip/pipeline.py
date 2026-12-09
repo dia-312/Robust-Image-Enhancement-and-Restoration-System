@@ -54,10 +54,12 @@ DEFAULT_CONFIG = {
         "low_pct": 1.0,
         "high_pct": 99.0,
         "dark_mean_threshold": 85.0,
+        "dark_method": "gamma_stretch",  # what auto does for dark images (chosen in exp4)
         "range_threshold": 190.0
     },
     "sharpen": {
         "method": "auto",            # auto | none | laplacian | hfe
+        "method_if_blurred": "laplacian",  # what auto applies when blur is detected (exp4)
         "amount": 0.6,               # c in g = f - c del^2 f
         "d0": 40.0, "hfe_a": 1.0, "hfe_b": 0.8,
         "max_noise_sigma": 4.0,      # auto: do not sharpen noisy images
@@ -116,10 +118,13 @@ def stage_denoise(f, c, pad_mode):
         sig = sp.estimate_gaussian_noise_sigma(f)
         info.update(impulse_fraction=round(imp, 5), noise_sigma_est=round(sig, 2))
         if imp > c["impulse_threshold"]:
-            method, size = "median", (3 if imp < 0.06 else 5)
+            # exp2: 3x3 median gives the best SSIM up to 20% density; 5x5 only
+            # pays off (in PSNR) for very dense impulse noise
+            method, size = "median", (3 if imp < 0.15 else 5)
             info["reason"] = f"impulse fraction {imp:.4f} > {c['impulse_threshold']} -> salt-and-pepper -> median {size}x{size}"
         elif sig > c["noise_sigma_threshold"]:
             method = "gaussian"
+            # exp2: sigma ~10 -> 3x3 best, sigma ~25 -> 5x5/7x7 best
             size = 3 if sig < 10 else (5 if sig < 18 else 7)
             info["reason"] = f"noise sigma ~{sig:.1f} > {c['noise_sigma_threshold']} -> Gaussian {size}x{size}"
         else:
@@ -178,8 +183,9 @@ def stage_contrast(f, c, pad_mode):
     info = {"mean": round(stats["mean"], 1), "range_1_99": round(stats["dynamic_range_1_99"], 1)}
     if method == "auto":
         if stats["mean"] < c["dark_mean_threshold"]:
-            method = "gamma_stretch"
-            info["reason"] = f"mean {stats['mean']:.0f} < {c['dark_mean_threshold']} (dark) -> gamma < 1 then stretch"
+            method = c.get("dark_method", "gamma_stretch")
+            info["reason"] = (f"mean {stats['mean']:.0f} < {c['dark_mean_threshold']} (dark) -> gamma < 1"
+                              + (" then stretch" if method == "gamma_stretch" else ""))
         elif stats["dynamic_range_1_99"] < c["range_threshold"]:
             method = "stretch"
             info["reason"] = f"1-99% range {stats['dynamic_range_1_99']:.0f} < {c['range_threshold']} (low contrast) -> stretch"
@@ -215,8 +221,9 @@ def stage_sharpen(f, c, pad_mode):
         if hfr >= c["hf_ratio_threshold"]:
             info["reason"] = f"high-frequency ratio {hfr:.3f} >= {c['hf_ratio_threshold']}: not blurred -> skip"
             return f, {**info, "method": "none"}
-        method = "laplacian"
-        info["reason"] = f"low HF energy {hfr:.3f} and low noise -> Laplacian sharpening"
+        method = c.get("method_if_blurred", "laplacian")
+        info["reason"] = (f"low HF energy {hfr:.3f} and low noise -> "
+                          + ("Laplacian sharpening" if method == "laplacian" else "high-frequency emphasis"))
     if method == "none":
         return f, {**info, "method": "none"}
     if method == "laplacian":
