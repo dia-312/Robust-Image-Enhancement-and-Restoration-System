@@ -280,8 +280,9 @@ def main():
         "content (sky vs ground, a dark coat), not lighting, so dividing them out destroys real structure. Measuring "
         "the estimate on the development set showed that evenly-lit documents and textures have a non-uniformity "
         "(P95−P5)/mean below 0.35, shaded ones 0.45–0.75, while natural scenes exceed 1 even when evenly lit; documents "
-        "also have most pixels within ±10 % of the local background. The pipeline therefore only corrects images with "
-        "0.42 < non-uniformity < 1.0 and ≥ 50 % background-like pixels.")
+        "also have most pixels within ±10 % of the local background and a bright paper level. The pipeline therefore only "
+        "corrects images with 0.42 < non-uniformity < 1.0, ≥ 45 % background-like pixels and a paper level (P90 of the "
+        "illumination estimate) ≥ 180, and normalises to the best-lit level (P95) so that the paper becomes white again.")
     R.fig("exp1_intensity/exp1_illum_doc_arial.png", "Uneven illumination on a document: only division by the "
           "estimated illumination (right) restores a flat paper; histogram equalisation enhances the shading.", 17)
 
@@ -349,11 +350,30 @@ def main():
             "Processing orders, variants and ablations, every stage in automatic mode (all 8 degradations, "
             "11 development images; last columns: SSIM on the combined degradations).", [6.2, 1.3, 1.3, 1.2, 2.2, 2.0, 2.0], 7)
     sel = frozen["selected_order"]
-    R.p(f"The order matters most for the combined degradations. Enhancing before denoising (O2) stretches the noise "
-        "together with the signal and makes the noise estimate unreliable; sharpening first (O4) amplifies noise that "
-        "the median/Gaussian must then remove at a larger kernel; correcting illumination before denoising divides "
-        "noisy pixels in dark regions by small values. The ablations show the contribution of each stage (removing "
-        "denoising costs the most). "
+    o = {r["order"]: r for r in e4}
+    R.p("This experiment was run three times and the first two runs changed the design (docs/EXPERIMENT_LOG.md). "
+        "In the first run every configuration had a lower mean PSNR than doing nothing and the ablation without "
+        "sharpening was best. The decision log showed that the blur test was evaluated on the denoised image, which "
+        "always has little high-frequency energy, so denoised images were sharpened and their residual noise amplified; "
+        "contrast stretching also fired on images that were never degraded. Noise and blur are now measured once on "
+        "the input image, and the thresholds were re-derived from development statistics (clean images have a 1–99 % "
+        "range ≥ 154, low-contrast and low-light ones ≤ 96 → threshold 120). In the second run the illumination stage "
+        "was harmful because of false positives (a microscopy image and natural images after range compression, up to "
+        "−0.5 SSIM); requiring a bright paper level (P90 of the illumination ≥ 180; documents 204–227, false positives "
+        "≤ 145) removed them.")
+    R.p(f"In the final run (Table {R.tab_no}) denoising first is the best order (O1 "
+        f"{f(o['O1 denoise>illum>contrast>sharpen']['mean_SSIM'], 3)} vs O2 enhance-then-denoise "
+        f"{f(o['O2 contrast>denoise>illum>sharpen']['mean_SSIM'], 3)} and O3 denoise-last "
+        f"{f(o['O3 illum>contrast>sharpen>denoise']['mean_SSIM'], 3)}): contrast stretching and gamma scale the noise "
+        "together with the signal, so a later denoiser faces stronger noise and needs a larger, more blurring kernel. "
+        "O4 (sharpen first) is close because the sharpening stage is skipped for every noisy input, so its order matters "
+        "little. The ablations show the contribution of each stage: removing denoising costs the most "
+        f"({f(o['O1 without denoise']['mean_SSIM'], 3)}), then contrast ({f(o['O1 without contrast']['mean_SSIM'], 3)}); "
+        f"illumination correction helps a little on average because it is only applied to shaded documents "
+        f"({f(o['O1 without illumination']['mean_SSIM'], 3)} without it). Removing sharpening is marginally better on "
+        f"average ({f(o['O1 without sharpen']['mean_SSIM'], 3)}): sharpening helps blurred photographs but also fires on "
+        "naturally smooth images. It was kept because it is the only stage that addresses blur; its limitation is "
+        "discussed in Section 6. "
         f"The configuration with the highest mean SSIM, “{sel}”, was frozen in config/frozen_pipeline.json:")
     cfg = frozen["config"]
     R.bullets([
@@ -363,11 +383,12 @@ def main():
         ("Illumination: ", f"Gaussian LPF estimate (D0 = {cfg['illumination']['d0']}), divide when "
          f"{cfg['illumination']['nu_min']} < non-uniformity < {cfg['illumination']['nu_max']} and ≥ "
          f"{int(100 * cfg['illumination']['background_fraction_min'])} % background pixels."),
-        ("Contrast: ", f"mean < {cfg['contrast']['dark_mean_threshold']} → {cfg['contrast'].get('dark_method', 'gamma_stretch')} "
-         f"(automatic γ); 1–99 % range < {cfg['contrast']['range_threshold']} → stretching "
+        ("Contrast: ", f"only if the 1–99 % range < {cfg['contrast']['range_threshold']} (clean development images ≥ 154, "
+         f"low-contrast / low-light ≤ 96); then mean < {cfg['contrast']['dark_mean_threshold']} → "
+         f"{cfg['contrast'].get('dark_method', 'gamma_stretch')} (automatic γ), otherwise stretching "
          f"({cfg['contrast']['low_pct']}–{cfg['contrast']['high_pct']} %)."),
-        ("Sharpen: ", f"only if estimated noise σ ≤ {cfg['sharpen']['max_noise_sigma']} and high-frequency energy ratio < "
-         f"{cfg['sharpen']['hf_ratio_threshold']} → {cfg['sharpen'].get('method_if_blurred', 'laplacian')}."),
+        ("Sharpen: ", f"decided on the input image: noise σ ≤ {cfg['sharpen']['max_noise_sigma']} and high-frequency energy "
+         f"ratio < {cfg['sharpen']['hf_ratio_threshold']} → {cfg['sharpen'].get('method_if_blurred', 'laplacian')}."),
     ])
 
     # ------------------------------------------------------------------ 6
@@ -390,12 +411,18 @@ def main():
     R.table(["Image", "Degradation", "SSIM in", "SSIM out", "Decisions"],
             [[r["image"], r["degradation"], r["SSIM_in"], r["SSIM_out"], r["decisions"]] for r in e5f],
             "Worst test cases.", [2.2, 2.4, 1.6, 1.6, 9.5], 7)
-    R.p("Typical causes are: (i) the noise estimator reads strong texture or sharp text edges as noise, so a smoothing "
-        "filter removes real detail; (ii) contrast stretching or gamma on an image that was only noisy changes the "
-        "global intensities and is penalised by full-reference metrics although it looks acceptable; (iii) uneven "
-        "illumination on natural scenes is deliberately not corrected (the correction would be worse), so these cases "
-        "only receive global contrast adjustment; (iv) blur combined with noise cannot be sharpened without amplifying "
-        "the noise. These are limits of classical, global decision rules rather than implementation errors.")
+    R.p("All three degraded cases come from one test image, brick, a fine texture that is intrinsically low-contrast: "
+        "its clean 1–99 % range is 107 gray levels, while every clean development image had a range ≥ 154. The rule "
+        "“narrow histogram ⇒ degraded”, learned on the development set, therefore stretches brick far away from its "
+        "reference; after blur the range shrinks further and the Laplacian then sharpens the stretched texture (SSIM "
+        "0.86 → 0.47). This is a real limitation of no-reference decisions: the pipeline cannot know whether a narrow "
+        "histogram is the scene or the degradation. As required, the frozen pipeline was not re-tuned on the test set; "
+        "a remedy would be a larger, more diverse development set (e.g. the student's own textured photographs) or a "
+        "user override, which the application provides. The fourth case (astronaut, uneven illumination) is unchanged by "
+        "design: illumination is only corrected on documents, and natural scenes are left as they are, which is why the "
+        "illum row improves only for the document. Blur is the weakest category overall: sharpening raises SSIM on most "
+        "blurred images but lowers mean PSNR because it overshoots at edges, and blur combined with noise is only "
+        "denoised, since sharpening would amplify the noise.")
     R.p("Real test images (no reference). No invented reference scores are reported; instead the documented criteria "
         "are the mean brightness, the 1–99 % dynamic range, the entropy, the estimated noise σ and the percentage of "
         "clipped pixels, together with a visual check for halos, ringing, noise amplification and loss of detail (Table "
@@ -406,6 +433,14 @@ def main():
               f"{r['entropy_before']}→{r['entropy_after']}", f"{r['noise_sigma_est_before']}→{r['noise_sigma_est_after']}",
               f"{r['clipped_%_before']}→{r['clipped_%_after']}"] for r in e5r],
             "No-reference criteria before → after on the real test images.", [2.2, 5.2, 1.6, 1.9, 1.8, 1.6, 1.6], 7)
+    R.p("Visual assessment: on clock_motion and microaneurysms stretching widens the dynamic range (111 → 238 and "
+        "48 → 219 levels) with about 1 % clipped pixels and only a small rise of the estimated noise, which is the "
+        "expected cost of stretching; no halos or ringing are visible. Two limitations are visible as well. The real "
+        "motion blur of clock_motion is not sharpened: its high-frequency ratio (0.0046) is above the 0.002 threshold "
+        "because motion blur only removes detail in one direction, while the threshold was learned from isotropic "
+        "Gaussian blur. Hubble (very dark sky with bright stars) is left unchanged: its 1–99 % range already spans 156 "
+        "levels because of the stars, and the rule deliberately does not treat a low mean alone as a degradation. For "
+        "such images the user can force gamma correction in the application.")
     R.fig("exp5_test/exp5_real_test_images.png", "Real test images and pipeline outputs.", 9.5)
 
     # ------------------------------------------------------------------ 7

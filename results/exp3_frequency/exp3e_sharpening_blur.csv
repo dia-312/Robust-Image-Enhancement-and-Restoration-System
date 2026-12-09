@@ -1,0 +1,11 @@
+method,mean_PSNR,mean_SSIM
+blurred input,25.62,0.7309
+Laplacian c=0.5,25.99,0.7502
+Laplacian c=1.0,26.23,0.764
+Laplacian c=1.5,26.36,0.7703
+HFE D0=20 b=1.0,26.69,0.7826
+HFE D0=20 b=2.0,24.76,0.7805
+HFE D0=40 b=1.0,26.89,0.7742
+HFE D0=40 b=2.0,27.38,0.7989
+HFE D0=80 b=1.0,26.04,0.7488
+HFE D0=80 b=2.0,26.37,0.7634

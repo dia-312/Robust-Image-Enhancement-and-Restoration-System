@@ -1,4 +1,4 @@
-"""Reproduce everything: dataset -> tests -> verification -> experiments 0-5.
+"""Reproduce everything: dataset -> tests -> verification -> experiments 0-5 -> report.
 
     python scripts/run_all.py
 """
@@ -19,6 +19,7 @@ STEPS = [
     "exp3_frequency.py",
     "exp4_order.py",
     "exp5_test_evaluation.py",
+    "make_report.py",
 ]
 
 if __name__ == "__main__":

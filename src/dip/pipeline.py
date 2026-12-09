@@ -46,24 +46,27 @@ DEFAULT_CONFIG = {
         "strength": 1.0,             # 0..1, fraction of the shading removed
         "nu_min": 0.42,              # auto: apply when nu_min < non-uniformity < nu_max
         "nu_max": 1.0,
-        "background_fraction_min": 0.5  # ... and >= 50% pixels lie near the background
+        "background_fraction_min": 0.45,  # ... and >= 45% pixels lie near the background
+        "paper_min": 180.0           # ... and the best-lit background (P90 of i) is bright paper
     },
     "contrast": {
         "method": "auto",            # auto | none | stretch | gamma | gamma_stretch | equalize
         "gamma": 0.0,                # 0 -> automatic gamma
         "low_pct": 1.0,
         "high_pct": 99.0,
-        "dark_mean_threshold": 85.0,
+        "dark_mean_threshold": 85.0,     # dark = mean below this ...
         "dark_method": "gamma_stretch",  # what auto does for dark images (chosen in exp4)
-        "range_threshold": 190.0
+        "range_threshold": 120.0         # ... act only if the 1-99% range is below this
+                                         # (dev set: clean >= 154, low contrast / low light <= 96)
     },
     "sharpen": {
         "method": "auto",            # auto | none | laplacian | hfe
         "method_if_blurred": "laplacian",  # what auto applies when blur is detected (exp4)
         "amount": 0.6,               # c in g = f - c del^2 f
         "d0": 40.0, "hfe_a": 1.0, "hfe_b": 0.8,
-        "max_noise_sigma": 4.0,      # auto: do not sharpen noisy images
-        "hf_ratio_threshold": 0.02   # auto: sharpen when HF energy is low (blurred)
+        "max_noise_sigma": 4.0,      # auto: do not sharpen noisy images (measured on the INPUT)
+        "hf_ratio_threshold": 0.002  # auto: sharpen when the INPUT has little HF energy
+                                     # (dev set: blurred 0-0.0029, clean mostly > 0.002)
     },
 }
 
@@ -110,7 +113,7 @@ def background_fraction(f: np.ndarray, bg: np.ndarray) -> float:
 # ----------------------------------------------------------------------------
 # Stages. Each returns (new_image, decision_dict)
 # ----------------------------------------------------------------------------
-def stage_denoise(f, c, pad_mode):
+def stage_denoise(f, c, pad_mode, ctx):
     method = c["method"]
     info = {}
     if method == "auto":
@@ -148,50 +151,60 @@ def stage_denoise(f, c, pad_mode):
     return g, {**info, "method": method, "size": size}
 
 
-def stage_illumination(f, c, pad_mode):
+def stage_illumination(f, c, pad_mode, ctx):
     bg = illumination_estimate(f, c["d0"])
     bg = np.maximum(bg, 0.05 * max(bg.max(), 1.0))  # avoid dividing by ~0
     nu = nonuniformity(bg)
     bf = background_fraction(f, bg)
-    info = {"nonuniformity": round(nu, 3), "background_fraction": round(bf, 3)}
+    paper = float(np.percentile(bg, 90))
+    info = {"nonuniformity": round(nu, 3), "background_fraction": round(bf, 3), "paper_level": round(paper, 1)}
     method = c["method"]
     if method == "auto":
         # Rule tuned on the development set (experiment 1 / docs/EXPERIMENT_LOG.md):
         # natural scenes have nu > 1 even when evenly lit (their big objects are the
         # low frequencies), so dividing would erase real content -> only correct
         # images with a uniform background and a moderate shading.
-        if c["nu_min"] < nu < c["nu_max"] and bf >= c["background_fraction_min"]:
+        # Second run of exp4: false positives (microscopy, compressed natural
+        # images) cost up to -0.5 SSIM, true positives gain a little -> the
+        # detector must be strict: a document is bright paper with dark ink.
+        if (c["nu_min"] < nu < c["nu_max"] and bf >= c["background_fraction_min"]
+                and paper >= c["paper_min"]):
             method = "divide"
-            info["reason"] = (f"non-uniformity {nu:.2f} in ({c['nu_min']}, {c['nu_max']}) and "
-                              f"{bf:.0%} background-like pixels -> shading -> divide by i(x,y)")
+            info["reason"] = (f"non-uniformity {nu:.2f} in ({c['nu_min']}, {c['nu_max']}), {bf:.0%} background-like "
+                              f"pixels, bright paper ({paper:.0f}) -> shaded document -> divide by i(x,y)")
         else:
             why = ("lighting is flat" if nu <= c["nu_min"] else
                    "low-frequency content is scene structure, not lighting" if nu >= c["nu_max"] else
-                   "too few background-like pixels (not a document-like image)")
+                   "too few background-like pixels" if bf < c["background_fraction_min"] else
+                   f"background not bright paper ({paper:.0f} < {c['paper_min']})")
             info["reason"] = f"non-uniformity {nu:.2f}, background {bf:.0%}: {why} -> skip"
             return f, {**info, "method": "none"}, bg
     if method == "none":
         return f, {**info, "method": "none"}, bg
-    # g = f * (mean(i) / i)^strength  (strength 1 = full correction)
-    gain = np.power(bg.mean() / bg, c["strength"])
+    # g = f * (i_ref / i)^strength, i_ref = best-lit level (P95 of i), so the
+    # paper everywhere gets the brightness it has where the light is best
+    gain = np.power(np.percentile(bg, 95) / bg, c["strength"])
     return f * gain, {**info, "method": "divide", "strength": c["strength"]}, bg
 
 
-def stage_contrast(f, c, pad_mode):
+def stage_contrast(f, c, pad_mode, ctx):
     method = c["method"]
     stats = hs.histogram_stats(to_uint8(f))
     info = {"mean": round(stats["mean"], 1), "range_1_99": round(stats["dynamic_range_1_99"], 1)}
     if method == "auto":
+        rng = stats["dynamic_range_1_99"]
+        if rng >= c["range_threshold"]:
+            # a low mean alone is not a degradation (e.g. a night scene or a
+            # black background): only a narrow histogram is
+            info["reason"] = f"1-99% range {rng:.0f} >= {c['range_threshold']}: histogram spans the gray scale -> skip"
+            return f, {**info, "method": "none"}
         if stats["mean"] < c["dark_mean_threshold"]:
             method = c.get("dark_method", "gamma_stretch")
-            info["reason"] = (f"mean {stats['mean']:.0f} < {c['dark_mean_threshold']} (dark) -> gamma < 1"
+            info["reason"] = (f"narrow range {rng:.0f} and dark (mean {stats['mean']:.0f}) -> gamma < 1"
                               + (" then stretch" if method == "gamma_stretch" else ""))
-        elif stats["dynamic_range_1_99"] < c["range_threshold"]:
-            method = "stretch"
-            info["reason"] = f"1-99% range {stats['dynamic_range_1_99']:.0f} < {c['range_threshold']} (low contrast) -> stretch"
         else:
-            info["reason"] = "histogram already spans the gray scale -> skip"
-            return f, {**info, "method": "none"}
+            method = "stretch"
+            info["reason"] = f"narrow range {rng:.0f} < {c['range_threshold']} (low contrast) -> stretch"
     if method == "none":
         return f, {**info, "method": "none"}
     if method == "stretch":
@@ -208,15 +221,17 @@ def stage_contrast(f, c, pad_mode):
     raise ValueError(method)
 
 
-def stage_sharpen(f, c, pad_mode):
+def stage_sharpen(f, c, pad_mode, ctx):
     method = c["method"]
     info = {}
     if method == "auto":
-        sig = sp.estimate_gaussian_noise_sigma(f)
-        hfr = high_frequency_ratio(f)
-        info.update(noise_sigma_est=round(sig, 2), hf_ratio=round(hfr, 4))
+        # Measured on the INPUT image: after denoising every image has little
+        # high-frequency energy, so a blur test there would mistake 'smoothed'
+        # for 'blurred' and sharpen the residual noise (found in experiment 4).
+        sig, hfr = ctx["input_noise_sigma"], ctx["input_hf_ratio"]
+        info.update(input_noise_sigma=round(sig, 2), input_hf_ratio=round(hfr, 4))
         if sig > c["max_noise_sigma"]:
-            info["reason"] = f"residual noise ~{sig:.1f} > {c['max_noise_sigma']}: sharpening would amplify it -> skip"
+            info["reason"] = f"input noise ~{sig:.1f} > {c['max_noise_sigma']}: sharpening would amplify it -> skip"
             return f, {**info, "method": "none"}
         if hfr >= c["hf_ratio_threshold"]:
             info["reason"] = f"high-frequency ratio {hfr:.3f} >= {c['hf_ratio_threshold']}: not blurred -> skip"
@@ -246,9 +261,13 @@ def run(img: np.ndarray, config: dict | None = None) -> tuple[np.ndarray, dict]:
     f = np.asarray(img, dtype=np.float64)
     report = {"config": cfg, "decisions": {}, "timing_ms": {}, "intermediate": {"0_input": to_uint8(f)}}
     t_all = time.perf_counter()
+    # analysis of the input image, done once before any processing
+    ctx = {"input_noise_sigma": sp.estimate_gaussian_noise_sigma(f),
+           "input_hf_ratio": high_frequency_ratio(f)}
+    report["input_analysis"] = {k: round(v, 4) for k, v in ctx.items()}
     for i, name in enumerate(cfg["order"], start=1):
         t0 = time.perf_counter()
-        out = STAGES[name](f, cfg[name], cfg["pad_mode"])
+        out = STAGES[name](f, cfg[name], cfg["pad_mode"], ctx)
         if name == "illumination":
             f, dec, bg = out
             report["intermediate"][f"{i}_{name}_estimate"] = to_uint8(scale_to_range(bg))

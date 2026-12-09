@@ -34,7 +34,7 @@ python -m venv .venv
 ## Run
 
 ```powershell
-# 1. everything: dataset -> tests -> OpenCV check -> experiments 0..5 (about 30-40 min)
+# 1. everything: dataset -> tests -> OpenCV check -> experiments 0..5 -> report (about 45 min)
 .venv\Scripts\python scripts\run_all.py
 
 # 2. the pipeline on any image (intermediate + final outputs saved in outputs\<name>\)
@@ -56,14 +56,19 @@ frozen: new images always join the development set.
 
 ## Pipeline (frozen order, chosen in experiment 4)
 
-1. **Denoise** – impulse-noise detector → median filter; noise-σ estimator → Gaussian filter.
-2. **Illumination** – illumination i(x,y) estimated with a Gaussian low-pass filter
-   (D0 = 4, frequency domain) and divided out; only for document-like images
-   (rule tuned on the development set).
-3. **Contrast** – dark image → automatic gamma + percentile stretching;
-   narrow histogram → percentile stretching.
-4. **Sharpen** – Laplacian sharpening g = f − c∇²f, only when the image is
-   blurred (low high-frequency energy) and not noisy.
+Noise and blur are measured once on the input image, then:
+
+1. **Denoise** – impulse fraction > 0.4 % → median 3×3 (5×5 above 15 %); else estimated noise σ > 6 → Gaussian 3/5/7.
+2. **Illumination** – illumination i(x,y) estimated with a Gaussian low-pass filter (D0 = 4, FFT) and
+   divided out, normalised to the best-lit level; only for shaded documents (bright paper, uniform
+   background), because on natural scenes the low frequencies are content, not lighting.
+3. **Contrast** – only when the 1–99 % range is < 120: dark → automatic gamma + stretch, otherwise
+   0.5–99.5 % percentile stretching.
+4. **Sharpen** – Laplacian sharpening g = f − c∇²f, only when the input is blurred (high-frequency
+   energy ratio < 0.002) and not noisy (σ ≤ 4).
+
+Frozen result on the 10 held-out test images (56 degraded cases): SSIM 0.518 → 0.760,
+PSNR 17.9 → 21.4 dB; 46 cases better, 3 worse (see the report for the failure analysis).
 
 Every decision and the measurement behind it is printed and saved in the
 `*_log.json` next to the outputs.

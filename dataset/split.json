@@ -1,0 +1,45 @@
+{
+  "seed": 2026,
+  "recipes": [
+    "gauss",
+    "saltpepper",
+    "illum",
+    "blur",
+    "lowcontrast",
+    "lowlight_gauss",
+    "illum_sp",
+    "blur_gauss"
+  ],
+  "test_clean": [
+    "astronaut",
+    "brick",
+    "camera",
+    "coins",
+    "doc_times",
+    "ihc",
+    "rocket"
+  ],
+  "dev_clean": [
+    "cell",
+    "chelsea",
+    "coffee",
+    "doc_arial",
+    "doc_courier",
+    "grace_hopper",
+    "grass",
+    "gravel",
+    "motorcycle",
+    "phantom",
+    "retina"
+  ],
+  "test_real": [
+    "clock_motion",
+    "hubble",
+    "microaneurysms"
+  ],
+  "dev_real": [
+    "moon",
+    "page",
+    "text"
+  ]
+}
