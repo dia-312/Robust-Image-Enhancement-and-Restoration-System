@@ -13,7 +13,7 @@ noise, poor lighting, low contrast and blur. No AI or deep learning is used.**
 ![No Deep Learning](https://img.shields.io/badge/Deep%20Learning-none-lightgrey)
 ![Tests](https://img.shields.io/badge/tests-10%20passing-brightgreen)
 
-**SSIM 0.518 → 0.760 · PSNR 17.9 → 21.4 dB** on 10 held-out test images (56 degraded cases)
+**SSIM 0.518 → 0.759 · PSNR 17.9 → 21.4 dB** on 10 held-out test images (56 degraded cases)
 
 </div>
 
@@ -40,16 +40,16 @@ noise, poor lighting, low contrast and blur. No AI or deep learning is used.**
 | Degradation | SSIM in → out | PSNR in → out (dB) | Improved |
 |---|:---:|:---:|:---:|
 | Salt & pepper 8 % | 0.264 → **0.830** | 15.9 → **23.6** | 7/7 |
-| Uneven illumination + S&P | 0.401 → **0.856** | 15.5 → **18.8** | 7/7 |
+| Uneven illumination + S&P | 0.400 → **0.857** | 15.6 → **18.8** | 7/7 |
 | Low contrast | 0.721 → **0.925** | 14.8 → **26.9** | 6/7 |
-| Gaussian noise σ = 20 | 0.394 → **0.665** | 22.4 → 22.3 | 7/7 |
+| Gaussian noise σ = 20 | 0.395 → **0.664** | 22.4 → 22.3 | 7/7 |
 | Low light + noise | 0.260 → **0.513** | 8.4 → **17.9** | 7/7 |
 | Blur + noise | 0.409 → **0.634** | 23.2 → 21.0 | 6/7 |
-| Blur σ = 2 | 0.761 → 0.715 | 25.2 → 21.0 | 5/7 |
+| Blur σ = 2 | 0.761 → 0.708 | 25.2 → 21.1 | 4/7 |
 | Uneven illumination | 0.933 → 0.940 | 17.7 → 19.6 | 1/7 |
-| **All 56 cases** | **0.518 → 0.760** | **17.9 → 21.4** | **46/56** |
+| **All 56 cases** | **0.518 → 0.759** | **17.9 → 21.4** | **45/56** |
 
-The pipeline takes about **0.47 s per image**. The three cases that got worse are analysed honestly in the report (`exp5_failure_cases.png`). Nothing was retuned after looking at the test set.
+The pipeline takes about **0.5 s per image**. The four cases that got worse are analysed honestly in the report (`exp5_failure_cases.png`). Nothing was retuned after looking at the test set.
 
 <details>
 <summary><b>More figures</b></summary>
@@ -77,7 +77,7 @@ input ──► 1. Denoise ──► 2. Illumination ──► 3. Contrast ─�
 | **1. Denoise** | impulse pixels > 0.4 % · or estimated noise σ > 6 | median 3×3 (5×5 above 15 %) · or Gaussian 3/5/7 depending on σ |
 | **2. Illumination** | shaded *document* only (bright paper, uniform background) | estimates i(x,y) with an FFT Gaussian low-pass filter (D0 = 4) and divides it out |
 | **3. Contrast** | 1–99 % intensity range < 120 | dark image → automatic gamma + stretch · otherwise a 0.5–99.5 % percentile stretch |
-| **4. Sharpen** | blurred (high-frequency ratio < 0.002) and not noisy (σ ≤ 4) | Laplacian sharpening g = f − c∇²f |
+| **4. Sharpen** | blurred (high-frequency ratio < 0.002) and not noisy (σ ≤ 4) | high-frequency emphasis H = a + b·H_hp (FFT, D0 = 40, b = 2) |
 
 Every threshold came from the development set. The order, and denoising first in particular, was chosen in experiment 4 by comparing four different orders.
 
@@ -88,10 +88,10 @@ Every threshold came from the development set. The order, and denoising first in
 | # | Question | Main finding |
 |---|---|---|
 | **0** | What does the data look like? | Histograms, range, neighbourhoods and 4/8-adjacency of the degraded images |
-| **1** | Point operations vs. histogram equalization | Min-max stretch almost fully restores low contrast (SSIM 0.67 → 0.986). **HE made most images worse**, so it is never applied automatically |
-| **2** | Which spatial filter for which noise? | Median 3×3 is best for salt & pepper (0.41 → 0.88). Gaussian beats mean for Gaussian noise. Bigger kernels remove more noise but lose edges |
-| **3** | Frequency vs. spatial filtering | Gaussian LPF ≈ spatial Gaussian, the ideal LPF rings, and FFT run time does not depend on kernel size (31×31 kernel: 7.3 s spatial vs. 1.3 s FFT) |
-| **4** | What is the best stage order? | Denoise first (O1) wins. The frozen configuration is in `config/frozen_pipeline.json` |
+| **1** | Point operations vs. histogram equalization | Min-max stretch almost fully restores low contrast (SSIM 0.64 → 0.979). **HE made most images worse**, so it is never applied automatically |
+| **2** | Which spatial filter for which noise? | Median 3×3 is best for salt & pepper (0.37 → 0.91). Gaussian beats mean for Gaussian noise. Bigger kernels remove more noise but lose edges |
+| **3** | Frequency vs. spatial filtering | Gaussian LPF ≈ spatial Gaussian, the ideal LPF rings, and FFT run time does not depend on kernel size (31×31 kernel on 1024²: 25 s spatial vs. 4.6 s FFT) |
+| **4** | What is the best stage order? | Denoise first (O1) wins; adding the 0.5–99.5 % stretch and HFE sharpening gives the frozen configuration (dev SSIM 0.779). The frozen configuration is in `config/frozen_pipeline.json` |
 | **5** | Does it work on unseen images? | See the results table above, plus real degraded photos with no reference |
 
 The full reasoning behind each decision is in [`docs/EXPERIMENT_LOG.md`](docs/EXPERIMENT_LOG.md).
@@ -165,7 +165,8 @@ The outputs go to `outputs\<image-name>\`: one PNG per stage, the final image an
 
 ## 🗂️ Dataset
 
-- **Clean images** come from scikit-image and matplotlib, plus synthetic documents rendered with system fonts. Each one is degraded in a controlled, seeded way (seed `2026`): Gaussian noise, salt & pepper, uneven illumination, blur, low contrast, and combinations of them.
+- **40 source images**: 25 clean references and 15 real degraded photos, 16 of them taken by the team.
+- **Clean images** come from scikit-image and matplotlib, the team's own photos, and synthetic documents rendered with system fonts. Each one is degraded in a controlled, seeded way (seed `2026`): Gaussian noise, salt & pepper, uneven illumination, blur, low contrast, and combinations of them.
 - **Real degraded images** have no clean reference. They are judged visually and with no-reference measurements.
 - **The split is stratified and frozen** in `dataset/split.json`. The 10 test images were never used for tuning.
 - **Every image has a recorded source** in `dataset/provenance.csv`.
@@ -204,6 +205,7 @@ The full table is in `results/verification/opencv_comparison.csv`. The exact cou
 
 <div align="center">
 
-Made for the Digital Image Processing course · An-Najah National University
+**Mira Ayoub Sardi** · **Ruaa Anwar Hanani**<br>
+Digital Image Processing · Dr. Bashar Tahayna · An-Najah National University
 
 </div>

@@ -30,7 +30,14 @@
     "gravel",
     "motorcycle",
     "phantom",
-    "retina"
+    "retina",
+    "user_clean01",
+    "user_clean02",
+    "user_clean03",
+    "user_clean04",
+    "user_clean05",
+    "user_clean06",
+    "user_clean07"
   ],
   "test_real": [
     "clock_motion",
@@ -40,6 +47,15 @@
   "dev_real": [
     "moon",
     "page",
-    "text"
+    "text",
+    "user_real01",
+    "user_real02",
+    "user_real03",
+    "user_real04",
+    "user_real05",
+    "user_real06",
+    "user_real07",
+    "user_real08",
+    "user_real09"
   ]
 }

@@ -154,7 +154,8 @@ def main():
     t.alignment = WD_ALIGN_PARAGRAPH.CENTER
     t.add_run("Digital Image Processing – Semester Project – Technical Report\n"
               "An-Najah National University, Computer Engineering\n"
-              "Student(s): Dia Arar  (ID: __________)          Instructor: __________").font.size = Pt(10)
+              "Students: Mira Ayoub Sardi (12323441)  ·  Ruaa Anwar Hanani (12219779)\n"
+              "Instructor: Dr. Bashar Tahayna").font.size = Pt(10)
 
     # ------------------------------------------------------------------ 1
     R.h("1. Objective and domain")
@@ -169,7 +170,7 @@ def main():
     # ------------------------------------------------------------------ 2
     R.h("2. Dataset and degradation design")
     R.p(f"The dataset contains {n_clean + n_real} distinct source images: {n_clean} clean references and {n_real} real "
-        f"images that are already degraded (no reference){f', including {n_user} photographs taken by the student' if n_user else ''}. "
+        f"images that are already degraded (no reference){f', including {n_user} photographs taken by the students' if n_user else ''}. "
         "Clean references are freely-licensed sample images distributed with scikit-image and Matplotlib (natural "
         "scenes, portraits, textures, microscopy) plus three synthetic document pages rendered by the dataset "
         "script, because real clean/degraded document pairs cannot be photographed with identical geometry. The "
@@ -411,18 +412,21 @@ def main():
     R.table(["Image", "Degradation", "SSIM in", "SSIM out", "Decisions"],
             [[r["image"], r["degradation"], r["SSIM_in"], r["SSIM_out"], r["decisions"]] for r in e5f],
             "Worst test cases.", [2.2, 2.4, 1.6, 1.6, 9.5], 7)
-    R.p("All three degraded cases come from one test image, brick, a fine texture that is intrinsically low-contrast: "
-        "its clean 1–99 % range is 107 gray levels, while every clean development image had a range ≥ 154. The rule "
-        "“narrow histogram ⇒ degraded”, learned on the development set, therefore stretches brick far away from its "
-        "reference; after blur the range shrinks further and the Laplacian then sharpens the stretched texture (SSIM "
-        "0.86 → 0.47). This is a real limitation of no-reference decisions: the pipeline cannot know whether a narrow "
-        "histogram is the scene or the degradation. As required, the frozen pipeline was not re-tuned on the test set; "
-        "a remedy would be a larger, more diverse development set (e.g. the student's own textured photographs) or a "
-        "user override, which the application provides. The fourth case (astronaut, uneven illumination) is unchanged by "
-        "design: illumination is only corrected on documents, and natural scenes are left as they are, which is why the "
-        "illum row improves only for the document. Blur is the weakest category overall: sharpening raises SSIM on most "
-        "blurred images but lowers mean PSNR because it overshoots at edges, and blur combined with noise is only "
-        "denoised, since sharpening would amplify the noise.")
+    R.p("Three of the degraded cases come from one test image, brick, a fine texture that is intrinsically "
+        "low-contrast: its clean 1–99 % range is 107 gray levels, below every clean development image (the lowest is "
+        "136, one of the students' own photographs). The rule “narrow histogram ⇒ degraded”, learned on the development "
+        "set, therefore stretches brick far away from its reference; after blur the range shrinks further and "
+        "high-frequency emphasis then sharpens the stretched texture (SSIM 0.86 → 0.37). This is a real limitation of "
+        "no-reference decisions: the pipeline cannot know whether a narrow histogram is the scene or the degradation. "
+        "The fourth case is ihc (a microscopy image with a bright, nearly uniform background) after blur: the document "
+        "detector mistakes the bright background for paper, so the illumination division fires and, together with "
+        "the stretch, lowers PSNR even where SSIM improves (the same false positive appears in the other ihc rows). "
+        "As required, the frozen pipeline was not re-tuned on the test set; remedies would be a stricter document "
+        "test (e.g. requiring text-like dark strokes) and a larger development set, plus the user override the "
+        "application already provides. The illum row improves only for the document because illumination is "
+        "corrected only on documents and natural scenes are left as they are by design. Blur is the weakest category "
+        "overall: sharpening raises SSIM on most blurred images but lowers mean PSNR because it overshoots at edges, "
+        "and blur combined with noise is only denoised, since sharpening would amplify the noise.")
     R.p("Real test images (no reference). No invented reference scores are reported; instead the documented criteria "
         "are the mean brightness, the 1–99 % dynamic range, the entropy, the estimated noise σ and the percentage of "
         "clipped pixels, together with a visual check for halos, ringing, noise amplification and loss of detail (Table "

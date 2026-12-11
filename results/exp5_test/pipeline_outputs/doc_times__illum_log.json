@@ -35,11 +35,11 @@
     },
     "sharpen": {
       "method": "auto",
-      "method_if_blurred": "laplacian",
+      "method_if_blurred": "hfe",
       "amount": 0.6,
       "d0": 40.0,
       "hfe_a": 1.0,
-      "hfe_b": 0.8,
+      "hfe_b": 2.0,
       "max_noise_sigma": 4.0,
       "hf_ratio_threshold": 0.002
     }
@@ -47,40 +47,40 @@
   "decisions": {
     "denoise": {
       "impulse_fraction": 0.0,
-      "noise_sigma_est": 4.01,
+      "noise_sigma_est": 3.99,
       "reason": "impulse 0.0000, sigma ~4.0: no significant noise -> skip",
       "method": "none"
     },
     "illumination": {
-      "nonuniformity": 0.595,
+      "nonuniformity": 0.596,
       "background_fraction": 0.671,
-      "paper_level": 219.9,
-      "reason": "non-uniformity 0.59 in (0.42, 1.0), 67% background-like pixels, bright paper (220) -> shaded document -> divide by i(x,y)",
+      "paper_level": 220.8,
+      "reason": "non-uniformity 0.60 in (0.42, 1.0), 67% background-like pixels, bright paper (221) -> shaded document -> divide by i(x,y)",
       "method": "divide",
       "strength": 1.0
     },
     "contrast": {
-      "mean": 224.2,
+      "mean": 224.9,
       "range_1_99": 235.0,
       "reason": "1-99% range 235 >= 120.0: histogram spans the gray scale -> skip",
       "method": "none"
     },
     "sharpen": {
-      "input_noise_sigma": 4.01,
-      "input_hf_ratio": 0.1775,
-      "reason": "input noise ~4.0 > 4.0: sharpening would amplify it -> skip",
+      "input_noise_sigma": 3.99,
+      "input_hf_ratio": 0.1773,
+      "reason": "high-frequency ratio 0.177 >= 0.002: not blurred -> skip",
       "method": "none"
     }
   },
   "timing_ms": {
-    "denoise": 66.42,
-    "illumination": 227.17,
-    "contrast": 11.71,
-    "sharpen": 0.88,
-    "total": 363.24
+    "denoise": 66.56,
+    "illumination": 217.01,
+    "contrast": 12.68,
+    "sharpen": 1.1,
+    "total": 357.92
   },
   "input_analysis": {
-    "input_noise_sigma": 4.0092,
-    "input_hf_ratio": 0.1775
+    "input_noise_sigma": 3.9945,
+    "input_hf_ratio": 0.1773
   }
 }

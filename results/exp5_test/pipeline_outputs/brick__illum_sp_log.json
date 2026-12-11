@@ -35,11 +35,11 @@
     },
     "sharpen": {
       "method": "auto",
-      "method_if_blurred": "laplacian",
+      "method_if_blurred": "hfe",
       "amount": 0.6,
       "d0": 40.0,
       "hfe_a": 1.0,
-      "hfe_b": 0.8,
+      "hfe_b": 2.0,
       "max_noise_sigma": 4.0,
       "hf_ratio_threshold": 0.002
     }
@@ -73,11 +73,11 @@
     }
   },
   "timing_ms": {
-    "denoise": 166.57,
-    "illumination": 307.87,
-    "contrast": 16.68,
-    "sharpen": 1.47,
-    "total": 569.22
+    "denoise": 162.79,
+    "illumination": 376.19,
+    "contrast": 21.8,
+    "sharpen": 2.08,
+    "total": 641.94
   },
   "input_analysis": {
     "input_noise_sigma": 15.8705,

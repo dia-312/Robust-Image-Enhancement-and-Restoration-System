@@ -1,6 +1,6 @@
 {
   "selected_by": "exp4_order.py on development images (max mean SSIM)",
-  "selected_order": "O1 + stretch 0.5-99.5%",
+  "selected_order": "O1 + all improving variants",
   "config": {
     "order": [
       "denoise",
@@ -37,11 +37,11 @@
     },
     "sharpen": {
       "method": "auto",
-      "method_if_blurred": "laplacian",
+      "method_if_blurred": "hfe",
       "amount": 0.6,
       "d0": 40.0,
       "hfe_a": 1.0,
-      "hfe_b": 0.8,
+      "hfe_b": 2.0,
       "max_noise_sigma": 4.0,
       "hf_ratio_threshold": 0.002
     }
